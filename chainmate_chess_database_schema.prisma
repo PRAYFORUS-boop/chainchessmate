@@ -1,0 +1,432 @@
+// ChainMate Chess - Complete Database Schema
+// Backend: https://chainmate-chess.abacusai.app
+// API Docs: https://chainmate-chess.abacusai.app/api-docs
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  username            String?              @unique
+  passwordHash        String?
+  rating              Int                  @default(1500)
+  ratingDeviation     Float                @default(350.0)
+  volatility          Float                @default(0.06)
+  chessTokens         Float                @default(0.0)
+  solanaPublicKey     String?
+  isAdmin             Boolean              @default(false)
+  expoPushToken        String?
+  notificationsEnabled Boolean              @default(true)
+  themePreference      String               @default("system")
+  onboardingCompleted  Boolean              @default(false)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  
+  gamesAsWhite        Game[]               @relation("WhitePlayer")
+  gamesAsBlack        Game[]               @relation("BlackPlayer")
+  tournamentPlayers   TournamentPlayer[]
+  sentFriendRequests  FriendRequest[]      @relation("SentRequests")
+  receivedFriendRequests FriendRequest[]   @relation("ReceivedRequests")
+  friendships1        Friendship[]         @relation("User1Friendships")
+  friendships2        Friendship[]         @relation("User2Friendships")
+  sentMessages        ChatMessage[]        @relation("SentMessages")
+  receivedMessages    ChatMessage[]        @relation("ReceivedMessages")
+  achievements        UserAchievement[]
+  creatorProfile      CreatorProfile?
+  referralCodes       ReferralCode[]
+  referrals           Referral[]
+  purchases           UserPurchase[]
+  ownedClubs          Club[]
+  clubMemberships     ClubMember[]
+  userPuzzles         UserPuzzle[]
+  puzzleStreak        PuzzleStreak?
+
+  @@index([email])
+  @@index([rating])
+  @@index([chessTokens])
+}
+
+model Game {
+  id                  String    @id @default(uuid())
+  whitePlayerId       String
+  blackPlayerId       String
+  status              String    @default("active")
+  result              String?
+  resultReason        String?
+  pgn                 String    @default("")
+  fen                 String    @default("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+  currentFen          String?
+  currentTurn         String    @default("white")
+  whiteTimeRemaining  Int?
+  blackTimeRemaining  Int?
+  whiteRatingChange   Float?
+  blackRatingChange   Float?
+  startedAt           DateTime  @default(now())
+  completedAt         DateTime?
+  endedAt             DateTime?
+  
+  whitePlayer         User      @relation("WhitePlayer", fields: [whitePlayerId], references: [id])
+  blackPlayer         User      @relation("BlackPlayer", fields: [blackPlayerId], references: [id])
+  tournamentMatch     TournamentMatch?
+
+  @@index([whitePlayerId])
+  @@index([blackPlayerId])
+  @@index([status])
+}
+
+model Tournament {
+  id           String             @id @default(uuid())
+  name         String
+  description  String?
+  format       String
+  status       String             @default("upcoming")
+  maxPlayers   Int
+  entryFee     Float              @default(0)
+  prizePool    Float              @default(0)
+  currency     String             @default("CHESS")
+  currentRound Int                @default(0)
+  totalRounds  Int?
+  startTime    DateTime?
+  endTime      DateTime?
+  createdAt    DateTime           @default(now())
+  
+  players      TournamentPlayer[]
+  matches      TournamentMatch[]
+
+  @@index([status])
+  @@index([startTime])
+}
+
+model TournamentPlayer {
+  id           String     @id @default(uuid())
+  tournamentId String
+  userId       String
+  score        Float      @default(0)
+  wins         Int        @default(0)
+  losses       Int        @default(0)
+  draws        Int        @default(0)
+  buchholz     Float      @default(0)
+  rank         Int?
+  eliminated   Boolean    @default(false)
+  joinedAt     DateTime   @default(now())
+  
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id])
+
+  @@unique([tournamentId, userId])
+  @@index([tournamentId])
+  @@index([userId])
+  @@index([score])
+}
+
+model TournamentMatch {
+  id            String      @id @default(uuid())
+  tournamentId  String
+  round         Int
+  whitePlayerId String?
+  blackPlayerId String?
+  status        String      @default("pending")
+  result        String?
+  gameId        String?     @unique
+  createdAt     DateTime    @default(now())
+  
+  tournament    Tournament  @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  game          Game?       @relation(fields: [gameId], references: [id])
+
+  @@index([tournamentId])
+  @@index([round])
+}
+
+model NFT {
+  id          String              @id @default(uuid())
+  mintAddress String              @unique
+  name        String
+  description String?
+  imageUri    String
+  attributes  Json
+  ownerAddress String
+  createdAt   DateTime            @default(now())
+  
+  listings    MarketplaceListing[]
+
+  @@index([ownerAddress])
+}
+
+model MarketplaceListing {
+  id          String    @id @default(uuid())
+  nftId       String
+  sellerAddress String
+  price       Float
+  currency    String
+  status      String    @default("active")
+  createdAt   DateTime  @default(now())
+  soldAt      DateTime?
+  
+  nft         NFT       @relation(fields: [nftId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([nftId])
+}
+
+model FriendRequest {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+  
+  sender     User     @relation("SentRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status])
+}
+
+model Friendship {
+  id        String   @id @default(uuid())
+  user1Id   String
+  user2Id   String
+  createdAt DateTime @default(now())
+  
+  user1     User     @relation("User1Friendships", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2     User     @relation("User2Friendships", fields: [user2Id], references: [id], onDelete: Cascade)
+
+  @@unique([user1Id, user2Id])
+  @@index([user1Id])
+  @@index([user2Id])
+}
+
+model ChatMessage {
+  id           String    @id @default(uuid())
+  senderId     String
+  receiverId   String?
+  tournamentId String?
+  content      String
+  type         String    @default("direct")
+  createdAt    DateTime  @default(now())
+  readAt       DateTime?
+  
+  sender       User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver     User?     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([tournamentId])
+  @@index([createdAt])
+}
+
+model Achievement {
+  id          String            @id @default(uuid())
+  key         String            @unique
+  name        String
+  description String
+  icon        String
+  category    String
+  criteria    Json
+  reward      Float             @default(0)
+  createdAt   DateTime          @default(now())
+  
+  userAchievements UserAchievement[]
+
+  @@index([category])
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime    @default(now())
+  
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+  @@index([achievementId])
+}
+
+model CreatorProfile {
+  id                    String         @id @default(uuid())
+  userId                String         @unique
+  status                String         @default("pending")
+  applicationMessage    String?
+  approvedAt            DateTime?
+  rejectedAt            DateTime?
+  totalStreamHours      Float          @default(0)
+  totalViewers          Int            @default(0)
+  monthlyBonus          Float          @default(0)
+  lastStreamRewardAt    DateTime?
+  createdAt             DateTime       @default(now())
+  
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streamSessions        StreamSession[]
+
+  @@index([status])
+  @@index([totalStreamHours])
+}
+
+model StreamSession {
+  id                String          @id @default(uuid())
+  creatorId         String
+  startedAt         DateTime        @default(now())
+  endedAt           DateTime?
+  durationMinutes   Int?
+  peakViewers       Int             @default(0)
+  averageViewers    Int             @default(0)
+  rewardClaimed     Boolean         @default(false)
+  rewardAmount      Float           @default(0)
+  
+  creator           CreatorProfile  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId])
+  @@index([startedAt])
+}
+
+model ReferralCode {
+  id            String    @id @default(uuid())
+  userId        String
+  code          String    @unique
+  totalReferrals Int      @default(0)
+  successfulReferrals Int @default(0)
+  totalRewards  Float     @default(0)
+  createdAt     DateTime  @default(now())
+  
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referrals     Referral[]
+
+  @@index([userId])
+  @@index([code])
+}
+
+model Referral {
+  id              String        @id @default(uuid())
+  referralCodeId  String
+  refereeId       String
+  gamesPlayed     Int           @default(0)
+  rewardClaimed   Boolean       @default(false)
+  rewardAmount    Float         @default(0)
+  createdAt       DateTime      @default(now())
+  completedAt     DateTime?
+  
+  referralCode    ReferralCode  @relation(fields: [referralCodeId], references: [id], onDelete: Cascade)
+  referee         User          @relation(fields: [refereeId], references: [id], onDelete: Cascade)
+
+  @@unique([referralCodeId, refereeId])
+  @@index([refereeId])
+  @@index([referralCodeId])
+}
+
+model ShopItem {
+  id            String         @id @default(uuid())
+  name          String
+  description   String?
+  category      String
+  price         Float
+  imageUrl      String?
+  metadata      Json
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  
+  purchases     UserPurchase[]
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model UserPurchase {
+  id            String    @id @default(uuid())
+  userId        String
+  shopItemId    String
+  pricePaid     Float
+  purchasedAt   DateTime  @default(now())
+  
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopItem      ShopItem  @relation(fields: [shopItemId], references: [id])
+
+  @@index([userId])
+  @@index([shopItemId])
+}
+
+model Club {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  description   String?
+  ownerId       String
+  memberCount   Int       @default(1)
+  imageUrl      String?
+  createdAt     DateTime  @default(now())
+  
+  owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members       ClubMember[]
+
+  @@index([ownerId])
+}
+
+model ClubMember {
+  id        String    @id @default(uuid())
+  clubId    String
+  userId    String
+  role      String    @default("member")
+  joinedAt  DateTime  @default(now())
+  
+  club      Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([userId])
+  @@index([clubId])
+}
+
+model Puzzle {
+  id          String        @id @default(uuid())
+  fen         String
+  moves       String
+  rating      Int           @default(1500)
+  difficulty  String        @default("medium")
+  category    String        @default("tactics")
+  popularity  Int           @default(0)
+  createdAt   DateTime      @default(now())
+  
+  userPuzzles UserPuzzle[]
+
+  @@index([difficulty])
+  @@index([category])
+  @@index([rating])
+}
+
+model UserPuzzle {
+  id        String    @id @default(uuid())
+  userId    String
+  puzzleId  String
+  solved    Boolean   @default(false)
+  attempts  Int       @default(0)
+  timeSpent Int       @default(0)
+  solvedAt  DateTime?
+  createdAt DateTime  @default(now())
+  
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  puzzle    Puzzle    @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([puzzleId])
+  @@index([userId, puzzleId])
+}
+
+model PuzzleStreak {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  currentStreak Int       @default(0)
+  bestStreak    Int       @default(0)
+  lastSolvedAt  DateTime?
+  totalSolved   Int       @default(0)
+  updatedAt     DateTime  @updatedAt
+  
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
